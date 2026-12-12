@@ -7,6 +7,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { colorToRgb, styleText, visibleWidth } from '@earendil-works/pi-tui';
 import footer from '../extensions/clear-footer.ts';
 import { parseCodexUsageHeaders } from '../footer-usage/src/codex.ts';
+import { renderCodexWindows } from '../footer-usage/src/render.ts';
 import { palette } from '../extensions/palette.ts';
 
 function contrast(a, b) {
@@ -79,6 +80,19 @@ test('LIM ignores empty Codex slots but shows unused 5h windows in either slot',
     'x-codex-secondary-window-minutes': '10080', 'x-codex-secondary-used-percent': '1' }), [['100%', '5h'], ['99%', 'Weekly']]);
   assert.deepEqual(rows(weekly), [['99%', 'Weekly']]);
   component.dispose();
+});
+
+test('Codex allocation warning labels windows by their real duration', () => {
+  const usage = parseCodexUsageHeaders({
+    'x-codex-plan-type': 'pro',
+    'x-codex-primary-window-minutes': '300',
+    'x-codex-primary-used-percent': '100',
+    'x-codex-secondary-window-minutes': '10080',
+    'x-codex-secondary-used-percent': '40',
+    'x-codex-primary-over-secondary-limit-percent': '25',
+  }, 200).usage;
+  const lines = renderCodexWindows(usage, (_color, text) => text, false);
+  assert.ok(lines.some(line => line.includes('5hr exceeds week allocation: 25%')), lines.join('\n'));
 });
 
 test('transparent rendering, late replies, scheme changes and saved preference', async t => {
