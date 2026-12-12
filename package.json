@@ -1,8 +1,8 @@
 {
   "name": "pi-clear-footer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Compact One Dark footer for Pi with context, quota windows, token costs and extension status.",
+  "description": "Compact adaptive light and dark footer for Pi with context, quota windows, token costs and extension status.",
   "type": "module",
   "keywords": ["pi-package", "pi-extension"],
   "engines": { "node": ">=22.19.0" },
