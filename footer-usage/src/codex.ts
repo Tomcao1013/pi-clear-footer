@@ -199,11 +199,27 @@ export function parseCodexUsageHeaders(
 
 	setString("x-codex-plan-type", (value) => { usage.planType = value; });
 	setString("x-codex-active-limit", (value) => { usage.activeLimit = value; });
+	// A changed primary duration can move the week from secondary to primary.
+	// Drop the old layout before applying this response, not on ordinary partial updates.
+	setNumber("x-codex-primary-window-minutes", (minutes) => {
+		if (usage.primaryWindowMinutes > 0 && minutes !== usage.primaryWindowMinutes) {
+			usage.primaryUsedPercent = usage.secondaryUsedPercent = undefined;
+			usage.primaryResetAt = usage.primaryResetAfterSeconds = 0;
+			usage.secondaryResetAt = usage.secondaryResetAfterSeconds = 0;
+			usage.secondaryWindowMinutes = 0;
+		}
+		usage.primaryWindowMinutes = minutes;
+	});
+	setNumber("x-codex-secondary-window-minutes", (minutes) => {
+		if (usage.secondaryWindowMinutes > 0 && minutes !== usage.secondaryWindowMinutes) {
+			usage.secondaryUsedPercent = undefined;
+			usage.secondaryResetAt = usage.secondaryResetAfterSeconds = 0;
+		}
+		usage.secondaryWindowMinutes = minutes;
+	});
 	setNumber("x-codex-primary-used-percent", (value) => { usage.primaryUsedPercent = value; });
 	setNumber("x-codex-secondary-used-percent", (value) => { usage.secondaryUsedPercent = value; });
 	setNumber("x-codex-code-review-used-percent", (value) => { usage.codeReviewUsedPercent = value; });
-	setNumber("x-codex-primary-window-minutes", (value) => { usage.primaryWindowMinutes = value; });
-	setNumber("x-codex-secondary-window-minutes", (value) => { usage.secondaryWindowMinutes = value; });
 	setNumber("x-codex-code-review-window-minutes", (value) => { usage.codeReviewWindowMinutes = value; });
 	setNumber("x-codex-primary-reset-after-seconds", (value) => {
 		usage.primaryResetAfterSeconds = value;

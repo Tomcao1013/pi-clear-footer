@@ -143,6 +143,19 @@ function detailLines(usage: ProbeDetails, modelNoun: string, hasWindowData: bool
 
 // ───────── Rendering: Codex Windows ─────────
 
+/** Ignore zero-only placeholders, but keep unused windows and partial reports with real activity. */
+export function codexQuotaWindows(codex: CodexUsage) {
+	return (["primary", "secondary"] as const).flatMap(slot => {
+		const minutes = codex[`${slot}WindowMinutes`];
+		const usedPercent = codex[`${slot}UsedPercent`];
+		const resetAt = codex[`${slot}ResetAt`];
+		const resetAfterSeconds = codex[`${slot}ResetAfterSeconds`];
+		if (usedPercent == null || !Number.isFinite(usedPercent)) return [];
+		if (!(minutes > 0 || resetAt > 0 || resetAfterSeconds > 0 || usedPercent > 0)) return [];
+		return [{ minutes, usedPercent, resetAt, resetAfterSeconds }];
+	});
+}
+
 /** Label Codex windows by duration because weekly-only plans can put the week in the primary slot. */
 export function codexWindowLabel(windowMinutes: number): string {
 	if (!Number.isFinite(windowMinutes) || windowMinutes <= 0) return "unknown";
@@ -163,11 +176,8 @@ export function renderCodexWindows(codex: CodexUsage, fmt: Fmt, useColor: boolea
 		? ` [${codex.activeLimit}]`
 		: "";
 	const rateLimitLabel = codex.rateLimited ? " [rate_limited]" : "";
-	const primaryLabel = codexWindowLabel(codex.primaryWindowMinutes);
-	const secondaryLabel = codexWindowLabel(codex.secondaryWindowMinutes);
 	const windows: UsageWindowLine[] = [
-		{ label: primaryLabel, usedPercent: codex.primaryUsedPercent, resetAt: codex.primaryResetAt, resetAfterSeconds: codex.primaryResetAfterSeconds },
-		{ label: secondaryLabel, usedPercent: codex.secondaryUsedPercent, resetAt: codex.secondaryResetAt, resetAfterSeconds: codex.secondaryResetAfterSeconds },
+		...codexQuotaWindows(codex).map(window => ({ ...window, label: codexWindowLabel(window.minutes) })),
 		{ label: "review", usedPercent: codex.codeReviewUsedPercent, resetAt: codex.codeReviewResetAt, resetAfterSeconds: codex.codeReviewResetAfterSeconds },
 	];
 
@@ -437,10 +447,7 @@ export function updateFooterStatus(ctx: UsageContext, snapshot: UsageSnapshot): 
 
 	if (codexUsageHasData(codex)) {
 		const limited = codex.rateLimited;
-		const quotaParts = footerQuotaParts(theme, [
-			{ usedPercent: codex.primaryUsedPercent, resetAt: codex.primaryResetAt, resetAfterSeconds: codex.primaryResetAfterSeconds },
-			{ usedPercent: codex.secondaryUsedPercent, resetAt: codex.secondaryResetAt, resetAfterSeconds: codex.secondaryResetAfterSeconds },
-		]);
+		const quotaParts = footerQuotaParts(theme, codexQuotaWindows(codex));
 		const retryDuration = resetDuration(codex.primaryResetAt, codex.primaryResetAfterSeconds);
 		if (limited && codex.primaryUsedPercent === undefined && retryDuration) {
 			quotaParts.unshift(theme.fg("warning", `⏳/${retryDuration}`));
