@@ -176,6 +176,8 @@ export function renderCodexWindows(codex: CodexUsage, fmt: Fmt, useColor: boolea
 		? ` [${codex.activeLimit}]`
 		: "";
 	const rateLimitLabel = codex.rateLimited ? " [rate_limited]" : "";
+	const primaryLabel = codexWindowLabel(codex.primaryWindowMinutes);
+	const secondaryLabel = codexWindowLabel(codex.secondaryWindowMinutes);
 	const windows: UsageWindowLine[] = [
 		...codexQuotaWindows(codex).map(window => ({ ...window, label: codexWindowLabel(window.minutes) })),
 		{ label: "review", usedPercent: codex.codeReviewUsedPercent, resetAt: codex.codeReviewResetAt, resetAfterSeconds: codex.codeReviewResetAfterSeconds },
