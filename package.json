@@ -1,0 +1,17 @@
+{
+  "name": "pi-clear-footer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Compact One Dark footer for Pi with context, quota windows, token costs and extension status.",
+  "type": "module",
+  "keywords": ["pi-package", "pi-extension"],
+  "engines": { "node": ">=22.19.0" },
+  "pi": {
+    "extensions": ["./extensions/clear-footer.ts", "./footer-usage/index.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}
