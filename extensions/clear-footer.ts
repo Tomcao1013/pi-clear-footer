@@ -7,7 +7,7 @@ import { visibleWidth, wrapTextWithAnsi, type Color, type TerminalColors } from 
 import { palette, type Mode } from './palette.ts';
 import type { UsageSnapshot, SubscriptionQuotaWindow } from '../footer-usage/src/types.ts';
 import { quotaWindowIsExpired } from '../footer-usage/src/format.ts';
-import { codexWindowLabel, resetDuration } from '../footer-usage/src/render.ts';
+import { codexQuotaWindows, codexWindowLabel, resetDuration } from '../footer-usage/src/render.ts';
 
 const isMode = (value: string): value is Mode => value === 'auto' || value === 'light' || value === 'dark';
 function loadMode(path: string): Mode {
@@ -154,11 +154,10 @@ export default function (pi: ExtensionAPI) {
           };
           const codex = usage?.codex;
           if (codex && (!codex.error || codex.rateLimited)) {
-            for (const slot of ['primary', 'secondary'] as const) {
-              const min = codex[`${slot}WindowMinutes`];
+            for (const window of codexQuotaWindows(codex)) {
+              const min = window.minutes;
               const label = min === 10080 ? 'Weekly' : min === 300 ? '5h' : min > 0 ? codexWindowLabel(min) : 'Unknown';
-              quota('Codex', label, { usedPercent: codex[`${slot}UsedPercent`], resetAt: codex[`${slot}ResetAt`],
-                resetAfterSeconds: codex[`${slot}ResetAfterSeconds`] }, codex.rateLimited);
+              quota('Codex', label, window, codex.rateLimited);
             }
           }
           const claude = usage?.anthropic;

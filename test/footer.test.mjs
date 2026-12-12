@@ -6,6 +6,7 @@ import test from 'node:test';
 import { stripVTControlCharacters } from 'node:util';
 import { colorToRgb, styleText, visibleWidth } from '@earendil-works/pi-tui';
 import footer from '../extensions/clear-footer.ts';
+import { parseCodexUsageHeaders } from '../footer-usage/src/codex.ts';
 import { palette } from '../extensions/palette.ts';
 
 function contrast(a, b) {
@@ -45,6 +46,39 @@ test('auto protects text across gray and tinted backgrounds', () => {
 test('manual override wins over a conflicting report; no report uses Pi appearance', () => {
   assert.deepEqual(palette('light', 'dark', black), palette('auto', 'light'));
   assert.deepEqual(palette('dark', 'light', white), palette('auto', 'dark'));
+});
+
+test('LIM ignores empty Codex slots but shows unused 5h windows in either slot', () => {
+  let update, component;
+  const ctx = {
+    mode: 'tui', getContextUsage: () => ({}),
+    sessionManager: { getEntries: () => [], getLeafId: () => '1', getCwd: () => '/', getSessionName() {} },
+    ui: { setFooter(factory) {
+      component = factory({}, { style: s => s }, {
+        onBranchChange: () => () => {}, getGitBranch() {}, getExtensionStatuses: () => new Map(),
+      });
+    } },
+  };
+  footer({
+    events: { on(name, fn) { if (name === 'clear-footer:usage') update = fn; } },
+    registerCommand() {}, getThinkingLevel: () => 'medium',
+    on(event, fn) { if (event === 'session_start') fn({}, ctx); },
+  });
+  let codex;
+  const rows = headers => {
+    codex = parseCodexUsageHeaders(headers, 200, codex).usage;
+    update({ codex });
+    return component.render(120).filter(line => line.includes('· Codex'))
+      .map(line => line.match(/(\d+%)  left · (\S+)/)?.slice(1));
+  };
+  const weekly = { 'x-codex-plan-type': 'pro', 'x-codex-primary-used-percent': '1', 'x-codex-primary-window-minutes': '10080' };
+  assert.deepEqual(rows(weekly), [['99%', 'Weekly']]);
+  assert.deepEqual(rows({ 'x-codex-secondary-used-percent': '0' }), [['99%', 'Weekly']]);
+  assert.deepEqual(rows({ 'x-codex-secondary-window-minutes': '300' }), [['99%', 'Weekly'], ['100%', '5h']]);
+  assert.deepEqual(rows({ 'x-codex-primary-window-minutes': '300', 'x-codex-primary-used-percent': '0',
+    'x-codex-secondary-window-minutes': '10080', 'x-codex-secondary-used-percent': '1' }), [['100%', '5h'], ['99%', 'Weekly']]);
+  assert.deepEqual(rows(weekly), [['99%', 'Weekly']]);
+  component.dispose();
 });
 
 test('transparent rendering, late replies, scheme changes and saved preference', async t => {
