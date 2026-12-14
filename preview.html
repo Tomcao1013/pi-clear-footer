@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clear Footer · Soft Modern</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9edf3;color:#253247;font:14px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:1030px;margin:32px auto;padding:0 24px}header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:23px;letter-spacing:-.6px;margin:0}small{font-size:13px;color:#64748b;font-weight:500;margin-left:10px;letter-spacing:0}nav{background:#dce2eb;padding:4px;border-radius:11px}button{border:0;border-radius:8px;background:none;color:#52627a;padding:7px 14px;cursor:pointer;font:500 13px -apple-system,sans-serif}button[aria-pressed=true]{background:white;color:#1e293b;box-shadow:0 1px 4px #27375215}section{margin-top:22px;background:var(--bg);border-radius:15px;box-shadow:0 8px 22px #1e293b0d,0 1px 2px #1e293b15;overflow:hidden;color:var(--text)}.light{--bg:white;--text:#334155;--muted:#64748b;--line:#e2e8f0;--track:#edf0f5;--blue:#2563eb;--green:#15803d;--purple:#7c5cd6;--gold:#b7791f;--cyan:#087e8b;--ctx:#60a5fa;--lim:#4ade80;--red:#cf222e;--warn:#fbbf24;--danger:#fb7185;--chrome:#f8fafc}.dark{--bg:#101114;--text:#c9d1d9;--muted:#8b949e;--line:#353942;--track:#353942;--blue:#61afef;--green:#98c379;--purple:#c4a7e7;--gold:#e5c07b;--cyan:#56b6c2;--ctx:var(--blue);--lim:var(--green);--red:#e06c75;--warn:var(--gold);--danger:var(--red);--chrome:#1c1e23}.bar{height:40px;background:var(--chrome);border-bottom:1px solid var(--line);position:relative;padding:0 17px}.bar b{position:absolute;left:50%;transform:translateX(-50%);font-size:13px;font-weight:500;white-space:nowrap}.dots{display:flex;gap:7px}.dots i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.dots i+i{background:#febc2e}.dots i+i+i{background:#28c840}.screen{overflow:auto}.terminal{font:16px/1.58 Menlo,monospace;min-width:86ch;padding:18px 24px 22px;white-space:pre;color:var(--muted)}.top{display:flex;justify-content:space-between;color:var(--text)}hr{border:0;border-top:1px solid var(--line);margin:10px 0}.green{color:var(--green)}.purple{color:var(--purple)}.blue{color:var(--blue)}.cyan{color:var(--cyan)}.gold{color:var(--gold)}.sep{color:var(--line)}.track{display:inline-block;vertical-align:-.16em;background:var(--track);width:20ch;height:1.12em}.fill{display:block;height:100%}.label{color:var(--muted)}footer{margin:18px 0;color:#596b82;font-size:13px;line-height:1.7}@media(max-width:650px){main{padding:0 12px}.terminal{font-size:13px;padding:12px}}
+</style>
+<main><header><h1>Clear Footer <small>A · Soft Modern</small></h1><nav><button aria-pressed="true">截图用量</button><button aria-pressed="false">日常使用</button><button aria-pressed="false">额度预警</button></nav></header>
+<section class="light"></section><section class="dark"></section>
+<footer>浅色采用方案 A，深色保留原配色。窗口底色模拟终端，页脚本身透明。此预览使用模拟数据，不读取真实额度。</footer></main>
+<script>
+const samples=[[0,100,'0','0','0','0','0','—'],[35,70,'95.2K','51.9K','3.4K','1.4M','2K','$1.201'],[90,10,'245K','126K','8.5K','2.1M','5K','$3.640']];
+const span=(cls,text)=>`<span class="${cls}">${text}</span>`;
+const sep=span('sep',' │ ');
+function meter(name,n,info){
+ const ctx=name==='CTX', danger=ctx?n>=85:n<=15, warn=ctx?n>=60:n<=40;
+ const color=danger?'red':warn?'gold':ctx?'blue':'green';
+ const fill=danger?'danger':warn?'warn':ctx?'ctx':'lim';
+ const pct=(ctx?n.toFixed(1):n)+'%';
+ return span('label',name+'  ')+`<span class="track"><span class="fill" style="background:var(--${fill});width:${n}%"></span></span>`+span(color,pct.padStart(8))+'  '+info;
+}
+function render(index){
+ const [ctx,lim,tokens,input,output,read,write,cost]=samples[index];
+ document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+ document.querySelectorAll('section').forEach((win,i)=>{
+ const name=i?'Dark  ·  深色终端':'Light  ·  浅色终端';
+ const title=`<div class="bar"><div class="dots"><i></i><i></i><i></i></div><b>${name}</b></div>`;
+ const top=`<div class="top"><span>~/work/project${span('green','  ⎇ main')}</span>${span('purple','openai-codex/model  ◆ HIGH')}</div><hr>`;
+ const rows=[meter('CTX',ctx,`${tokens}/272K`),meter('LIM',lim,'left · Weekly  · ↻ 6.9d · Codex'),`TOK  ${span('blue','↑'+input)}${span('cyan','  ↓'+output)}${sep}Cache R:${read} W:${write}${sep}${span('gold','API equiv. est. '+cost)}`,span('green','● OAuth')+sep+span('purple','ultracode · auto')+sep+span('purple',`📊 codex ${lim}% 5h`)];
+ win.innerHTML=title+'<div class="screen"><div class="terminal">'+top+rows.join('\n')+'</div></div>';
+ });
+}
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>render(i));render(location.hash==='#daily'?1:0);
+</script></html>

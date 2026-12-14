@@ -1,15 +1,23 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { parseColor, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { visibleWidth, wrapTextWithAnsi, type Color, type TerminalColors } from '@earendil-works/pi-tui';
+import { palette, type Mode } from './palette.ts';
 import type { UsageSnapshot, SubscriptionQuotaWindow } from '../footer-usage/src/types.ts';
 import { quotaWindowIsExpired } from '../footer-usage/src/format.ts';
-import { codexWindowLabel, resetDuration } from '../footer-usage/src/render.ts';
+import { codexQuotaWindows, codexWindowLabel, resetDuration } from '../footer-usage/src/render.ts';
 
-const bg = parseColor('#101114'), track = parseColor('#353942');
-const text = parseColor('#C9D1D9'), muted = parseColor('#8B949E'), purple = parseColor('#C4A7E7');
-const blue = parseColor('#61AFEF'), cyan = parseColor('#56B6C2'), green = parseColor('#98C379');
-const gold = parseColor('#E5C07B'), red = parseColor('#E06C75');
+const isMode = (value: string): value is Mode => value === 'auto' || value === 'light' || value === 'dark';
+function loadMode(path: string): Mode {
+  try {
+    const value = readFileSync(path, 'utf8').trim();
+    if (isMode(value)) return value;
+  } catch { /* No saved preference. */ }
+  return 'auto';
+}
+
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const fmt = (n: number | null | undefined) => n == null ? '—' : compact.format(n);
 const clean = (s: string) => stripVTControlCharacters(s).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
@@ -37,27 +45,82 @@ function authMethod({ model, modelRegistry }: ExtensionContext) {
 }
 
 export default function (pi: ExtensionAPI) {
+  const path = join(getAgentDir(), 'clear-footer-mode');
+  let mode = loadMode(path);
+  let refresh: (() => void) | undefined;
+  pi.registerCommand('clear-footer', {
+    description: 'Footer palette: auto | light | dark',
+    async handler(args, ctx) {
+      const value = args.trim().toLowerCase();
+      if (!isMode(value)) {
+        ctx.ui.notify(`Clear Footer: ${mode} · /clear-footer auto|light|dark`, value ? 'warning' : 'info');
+        return;
+      }
+      mode = value;
+      refresh?.();
+      try {
+        mkdirSync(getAgentDir(), { recursive: true });
+        writeFileSync(path, `${mode}\n`);
+        ctx.ui.notify(`Clear Footer: ${mode}`, 'info');
+      } catch {
+        ctx.ui.notify(`Clear Footer: ${mode} (session only; could not save ${path})`, 'warning');
+      }
+    },
+  });
   let usage: UsageSnapshot | undefined;
   pi.events.on('clear-footer:usage', snapshot => { usage = snapshot as UsageSnapshot; });
   pi.on('session_start', (_, ctx) => {
     if (ctx.mode !== 'tui') return;
     ctx.ui.setFooter((tui, theme, data) => {
       const sm = ctx.sessionManager;
+      const hasPonytail = pi.getCommands().some(command => command.name === 'ponytail' && command.source === 'extension');
+      let ponytailOff: boolean | undefined;
       let key = '', totals: ReturnType<typeof stats>;
-      const fg = (color: typeof text, s: string) => theme.style(s, { fg: color });
-      const dim = (s: string) => fg(muted, s);
+      const fg = (color: Color, s: string) => theme.style(s, { fg: color });
+      let background: TerminalColors['background'];
+      let colors: ReturnType<typeof palette> | undefined;
+      let generation = 0;
+      const redraw = () => { colors = undefined; tui.requestRender(); };
+      const query = () => {
+        const current = ++generation;
+        const apply = (result: TerminalColors) => {
+          if (current !== generation) return;
+          background = result.background;
+          redraw();
+        };
+        if (tui.queryTerminalColors) {
+          void tui.queryTerminalColors({ timeoutMs: 100, onLateReply: apply }).then(apply, () => apply({}));
+        }
+      };
+      refresh = () => { redraw(); query(); };
+      const unsubscribe = tui.onTerminalColorSchemeChange?.(query);
+      const offBranch = data.onBranchChange(() => tui.requestRender());
+      query();
       return {
-        dispose: data.onBranchChange(() => tui.requestRender()),
-        invalidate() { key = ''; },
+        dispose() {
+          generation++;
+          unsubscribe?.();
+          offBranch();
+          refresh = undefined;
+        },
+        invalidate() { key = ''; colors = undefined; },
         render(width) {
           if (width < 2) return [];
+          colors ??= palette(mode, theme.appearance ?? 'dark', background);
+          const { track, divider, fill, text, muted, purple, blue, cyan, green, gold, red } = colors;
+          const values = colors;
+          const dim = (s: string) => fg(muted, s);
           const model = ctx.model;
           const next = `${sm.getLeafId()}:${model?.provider}/${model?.id}:${model?.contextWindow}`;
-          if (next !== key) { totals = stats(ctx); key = next; }
+          if (next !== key) {
+            totals = stats(ctx);
+            key = next;
+            ponytailOff = undefined;
+          }
           const { input, output, read, write, cost, context } = totals;
           const pad = width >= 40 ? ' ' : '';
           const room = width - 2 * pad.length;
-          const sep = fg(track, ' │ ');
+          const sep = fg(divider, ' │ ');
           const lines: string[] = [];
           const cwd = clean(sm.getCwd());
           const path = cwd === homedir() ? '~' : cwd.startsWith(homedir() + '/') ? '~' + cwd.slice(homedir().length) : cwd;
@@ -70,18 +133,18 @@ export default function (pi: ExtensionAPI) {
           const gap = room - visibleWidth(left + right);
           if (gap >= 2) lines.push(left + ' '.repeat(gap) + right);
           else lines.push(left, right);
-          lines.push(fg(track, '─'.repeat(room)));
+          lines.push(fg(divider, '─'.repeat(room)));
 
           const size = Math.max(4, Math.min(36, Math.floor(room / 4)));
-          const meter = (label: string, value: number | null | undefined, color: typeof text, detail: string) => {
+          const meter = (label: string, value: number | null | undefined, role: keyof typeof fill, detail: string) => {
             const p = value != null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : undefined;
             const filled = Math.round(size * (p ?? 0) / 100);
-            const bar = fg(color, '█'.repeat(filled)) + fg(track, '█'.repeat(size - filled));
+            const bar = fg(fill[role], '█'.repeat(filled)) + fg(track, '█'.repeat(size - filled));
             const percent = p == null ? '—' : `${label === 'CTX' ? p.toFixed(1) : +p.toFixed(1)}%`;
-            lines.push(dim(label + '  ') + bar + fg(p == null ? muted : color, percent.padStart(8)) + '  ' + detail);
+            lines.push(dim(label + '  ') + bar + fg(p == null ? muted : values[role], percent.padStart(8)) + '  ' + detail);
           };
           const p = context?.percent;
-          meter('CTX', p, p == null ? muted : p >= 85 ? red : p >= 60 ? gold : blue,
+          meter('CTX', p, (p ?? 0) >= 85 ? 'red' : (p ?? 0) >= 60 ? 'gold' : 'blue',
             dim(`${fmt(context?.tokens)}/${fmt(context?.contextWindow ?? model?.contextWindow)}`));
 
           const statuses = data.getExtensionStatuses();
@@ -90,18 +153,17 @@ export default function (pi: ExtensionAPI) {
             if (!window || (window.remainingPercent == null && window.usedPercent == null)) return;
             const expired = quotaWindowIsExpired(window);
             const left = expired ? undefined : window.remainingPercent ?? (100 - window.usedPercent!);
-            const color = left == null ? muted : left <= 15 ? red : left <= 40 ? gold : green;
+            const color = (left ?? 100) <= 15 ? 'red' : (left ?? 100) <= 40 ? 'gold' : 'green';
             const reset = expired ? 'stale' : `↻ ${resetDuration(window.resetAt, window.resetAfterSeconds) ?? '—'}`;
             meter(shown.size ? '   ' : 'LIM', left, color, dim(`left · ${label.padEnd(7)} · ${reset} · ${provider}`) + (limited ? fg(red, ' limited') : ''));
             shown.add(provider);
           };
           const codex = usage?.codex;
           if (codex && (!codex.error || codex.rateLimited)) {
-            for (const slot of ['primary', 'secondary'] as const) {
-              const min = codex[`${slot}WindowMinutes`];
+            for (const window of codexQuotaWindows(codex)) {
+              const min = window.minutes;
               const label = min === 10080 ? 'Weekly' : min === 300 ? '5h' : min > 0 ? codexWindowLabel(min) : 'Unknown';
-              quota('Codex', label, { usedPercent: codex[`${slot}UsedPercent`], resetAt: codex[`${slot}ResetAt`],
-                resetAfterSeconds: codex[`${slot}ResetAfterSeconds`] }, codex.rateLimited);
+              quota('Codex', label, window, codex.rateLimited);
             }
           }
           const claude = usage?.anthropic;
@@ -129,15 +191,28 @@ export default function (pi: ExtensionAPI) {
             dim(`Cache R:${fmt(read)} W:${fmt(write)}`) + sep + fg(gold, `API equiv. est. ${cost > 0 ? '$' + cost.toFixed(3) : '—'}`));
           const auth = authMethod(ctx);
           let bottom = auth ? fg(green, '● ' + auth) : dim('Auth —');
+          const pony = clean(statuses.get('ponytail') ?? '').trim();
+          const match = pony.match(/^([●○]).*ponytail:\s*.*\b(LITE|FULL|ULTRA)$/i);
+          if (match) {
+            const level = match[2].toUpperCase();
+            const color = level === 'LITE' ? cyan : level === 'FULL' ? green : purple;
+            bottom += sep + fg(color, match[1]) + fg(text, ' Ponytail ') + fg(color, level);
+          } else if (pony) bottom += sep + fg(purple, pony);
+          else if (hasPonytail) {
+            // An absent indicator can also mean hidden status. Only report an explicit OFF.
+            if (ponytailOff == null) {
+              const last = sm.getBranch().findLast(entry => entry.type === 'custom' && entry.customType === 'ponytail-mode');
+              ponytailOff = last?.type === 'custom' && (last.data as { mode?: string } | undefined)?.mode === 'off';
+            }
+            if (ponytailOff) bottom += sep + dim('○ Ponytail OFF');
+          }
           for (const [id, status] of statuses) {
-            if (id === 'pi-usage') continue;
-            const raw = clean(status);
-            const pony = id === 'ponytail' && raw.match(/^([●○]).*ponytail:.*\b(LITE|FULL|ULTRA)$/i);
-            bottom += sep + fg(purple, pony ? `${pony[1]} Ponytail: ${pony[2]}` : raw);
+            if (id === 'pi-usage' || id === 'ponytail') continue;
+            bottom += sep + fg(purple, clean(status));
           }
           lines.push(bottom);
           return lines.flatMap(line => visibleWidth(line) <= room ? [line] : wrapTextWithAnsi(line, room))
-            .map(line => theme.style(pad + line + ' '.repeat(Math.max(0, room - visibleWidth(line))) + pad, { bg }));
+            .map(line => pad + line + ' '.repeat(Math.max(0, room - visibleWidth(line))) + pad);
         },
       };
     });
