@@ -62,7 +62,7 @@ test('LIM ignores empty Codex slots but shows unused 5h windows in either slot',
   };
   footer({
     events: { on(name, fn) { if (name === 'clear-footer:usage') update = fn; } },
-    registerCommand() {}, getThinkingLevel: () => 'medium',
+    registerCommand() {}, getCommands: () => [], getThinkingLevel: () => 'medium',
     on(event, fn) { if (event === 'session_start') fn({}, ctx); },
   });
   let codex;
@@ -110,20 +110,23 @@ test('transparent rendering, late replies, scheme changes and saved preference',
     onTerminalColorSchemeChange(fn) { change = fn; return () => { change = undefined; }; },
     async queryTerminalColors(options) { late = options.onLateReply; return {}; },
   };
+  const statuses = new Map();
+  const branch = [];
   const ctx = {
     mode: 'tui', getContextUsage: () => ({ percent: 25 }),
-    sessionManager: { getEntries: () => [], getLeafId: () => '1', getCwd: () => '/测试', getSessionName() {} },
+    sessionManager: { getEntries: () => branch, getBranch: () => branch, getLeafId: () => String(branch.length), getCwd: () => '/测试', getSessionName() {} },
     ui: {
       notify() {},
       setFooter(factory) {
         component = factory(tui, { appearance: 'dark', style: (s, opts) => styleText(s, opts, 'truecolor') }, {
-          onBranchChange: () => () => {}, getGitBranch: () => 'main', getExtensionStatuses: () => new Map(),
+          onBranchChange: () => () => {}, getGitBranch: () => 'main', getExtensionStatuses: () => statuses,
         });
       },
     },
   };
   const start = () => footer({
     events: { on() {} }, getThinkingLevel: () => 'medium',
+    getCommands: () => [{ name: 'ponytail', source: 'extension' }],
     registerCommand(name, spec) { assert.equal(name, 'clear-footer'); command = spec.handler; },
     on(event, fn) { if (event === 'session_start') fn({}, ctx); },
   });
@@ -157,5 +160,15 @@ test('transparent rendering, late replies, scheme changes and saved preference',
   assert.deepEqual(component.render(100), forced);
   await command('auto', ctx);
   assert.deepEqual(component.render(100), dark);
+  const bottom = () => stripVTControlCharacters(component.render(100).at(-1)).trim();
+  statuses.set('ultracode', 'ultracode · auto');
+  assert.equal(bottom(), 'Auth — │ ultracode · auto');
+  for (const [dot, icon, mode] of [['○', '🌿', 'LITE'], ['●', '⚡', 'FULL'], ['○', '🔥', 'ULTRA']]) {
+    statuses.set('ponytail', `${dot} 🐴 \x1b[90mponytail: \x1b[0m${icon} ${mode}`);
+    assert.equal(bottom(), `Auth — │ ${dot} Ponytail ${mode} │ ultracode · auto`);
+  }
+  statuses.delete('ponytail');
+  branch.push({ type: 'custom', customType: 'ponytail-mode', data: { mode: 'off' } });
+  assert.equal(bottom(), 'Auth — │ ○ Ponytail OFF │ ultracode · auto');
   component.dispose();
 });
