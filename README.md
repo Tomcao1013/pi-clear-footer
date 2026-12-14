@@ -11,7 +11,7 @@
  LIM  ████████████████░░░░     80%  left · 5h      · ↻ 2h · Codex
       ████████████████████    100%  left · Weekly  · ↻ 7d · Codex
  TOK  ↑51.9K  ↓5.9K │ Cache R:1.4M W:0 │ API equiv. est. $1.201
- ● OAuth │ ● Ponytail: FULL
+ ● OAuth │ ● Ponytail FULL
 ```
 
 以上为示例。进度条在终端中以颜色区分，宽度不足时换行。`CTX` 为已用上下文，`LIM` 为剩余额度，`↻` 为距重置的时间。费用是 API 等价估算，不是订阅账单。
@@ -31,7 +31,7 @@ gh auth setup-git
 pi install git:github.com/Tomcao1013/pi-clear-footer
 ```
 
-在已打开的 Pi 会话执行 `/reload`，或下次启动时使用。每台设备单独登录模型服务商（`/login`）。本包不包含账号、密钥或会话。Ponytail 可选，启用后自动显示状态。
+在已打开的 Pi 会话执行 `/reload`，或下次启动时使用。每台设备单独登录模型服务商（`/login`）。本包不包含账号、密钥或会话。Ponytail 可选，使用 `pi install git:github.com/DietrichGebert/ponytail` 安装后执行 `/reload`。页脚在认证信息后显示 `○ Ponytail FULL` 等状态：`○` 表示空闲，`●` 表示正在工作。通过 `/ponytail lite`、`/ponytail full` 或 `/ponytail ultra` 切换模式，`/ponytail off` 显示灰色 `OFF`。未安装或没有状态数据时不猜测模式。
 
 **已有同类插件？** 先用 `pi config` 禁用原 `clear-footer.ts`、独立的 `@mtrojnar/pi-usage` 或旧 `footer-usage` 副本，避免页脚覆盖和重复请求。`@zaganjade/pi-usage` 是不同的统计插件，可共存；若命令重名，按 Pi 自动补全的 `/usage:1`、`/usage:2` 描述选择。
 

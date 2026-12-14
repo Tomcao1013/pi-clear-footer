@@ -73,6 +73,8 @@ export default function (pi: ExtensionAPI) {
     if (ctx.mode !== 'tui') return;
     ctx.ui.setFooter((tui, theme, data) => {
       const sm = ctx.sessionManager;
+      const hasPonytail = pi.getCommands().some(command => command.name === 'ponytail' && command.source === 'extension');
+      let ponytailOff: boolean | undefined;
       let key = '', totals: ReturnType<typeof stats>;
       const fg = (color: Color, s: string) => theme.style(s, { fg: color });
       let background: TerminalColors['background'];
@@ -110,7 +112,11 @@ export default function (pi: ExtensionAPI) {
           const dim = (s: string) => fg(muted, s);
           const model = ctx.model;
           const next = `${sm.getLeafId()}:${model?.provider}/${model?.id}:${model?.contextWindow}`;
-          if (next !== key) { totals = stats(ctx); key = next; }
+          if (next !== key) {
+            totals = stats(ctx);
+            key = next;
+            ponytailOff = undefined;
+          }
           const { input, output, read, write, cost, context } = totals;
           const pad = width >= 40 ? ' ' : '';
           const room = width - 2 * pad.length;
@@ -185,11 +191,24 @@ export default function (pi: ExtensionAPI) {
             dim(`Cache R:${fmt(read)} W:${fmt(write)}`) + sep + fg(gold, `API equiv. est. ${cost > 0 ? '$' + cost.toFixed(3) : '—'}`));
           const auth = authMethod(ctx);
           let bottom = auth ? fg(green, '● ' + auth) : dim('Auth —');
+          const pony = clean(statuses.get('ponytail') ?? '').trim();
+          const match = pony.match(/^([●○]).*ponytail:\s*.*\b(LITE|FULL|ULTRA)$/i);
+          if (match) {
+            const level = match[2].toUpperCase();
+            const color = level === 'LITE' ? cyan : level === 'FULL' ? green : purple;
+            bottom += sep + fg(color, match[1]) + fg(text, ' Ponytail ') + fg(color, level);
+          } else if (pony) bottom += sep + fg(purple, pony);
+          else if (hasPonytail) {
+            // An absent indicator can also mean hidden status. Only report an explicit OFF.
+            if (ponytailOff == null) {
+              const last = sm.getBranch().findLast(entry => entry.type === 'custom' && entry.customType === 'ponytail-mode');
+              ponytailOff = last?.type === 'custom' && (last.data as { mode?: string } | undefined)?.mode === 'off';
+            }
+            if (ponytailOff) bottom += sep + dim('○ Ponytail OFF');
+          }
           for (const [id, status] of statuses) {
-            if (id === 'pi-usage') continue;
-            const raw = clean(status);
-            const pony = id === 'ponytail' && raw.match(/^([●○]).*ponytail:.*\b(LITE|FULL|ULTRA)$/i);
-            bottom += sep + fg(purple, pony ? `${pony[1]} Ponytail: ${pony[2]}` : raw);
+            if (id === 'pi-usage' || id === 'ponytail') continue;
+            bottom += sep + fg(purple, clean(status));
           }
           lines.push(bottom);
           return lines.flatMap(line => visibleWidth(line) <= room ? [line] : wrapTextWithAnsi(line, room))
